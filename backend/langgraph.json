@@ -1,0 +1,8 @@
+{
+  "dependencies": ["requirements.txt"],
+  "graphs": {
+    "workflow": "workflow:graph"
+  },
+  "env": "../.env"
+}
+

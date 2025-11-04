@@ -1,0 +1,836 @@
+w# RapidQuote Lite - Product Requirements Document
+
+---
+
+## Overview
+
+### Problem Statement
+
+Learning to integrate **LangGraph** with **React** and **Supabase** requires hands-on experience with three critical concepts that are poorly documented together:
+1. **Interrupt/resume patterns** - Pausing graph execution for human decisions
+2. **State persistence** - Maintaining graph state across sessions in a database
+3. **Human-in-the-loop UI flows** - Connecting user decisions to graph execution
+
+Existing tutorials cover these concepts in isolation but don't show how they work together in a realistic application. Developers need a concrete, working example that demonstrates all three patterns in a single weekend project.
+
+### Target Users
+
+**Primary Persona**: Developer learning LangGraph integration patterns
+- **Goal**: Understand interrupt/resume, state persistence, and UI integration through practical implementation
+- **Workflow**: Build a complete feature over a weekend to test concepts
+- **Pain Point**: Lack of integrated examples showing all patterns working together
+- **Success**: Can confidently apply these patterns to production applications
+
+**Use Case**: Coffee export quote generation system
+- No authentication complexity
+- Single-screen, intuitive interface
+- Focus on learning, not production features
+
+### Success Metrics
+
+**Learning Objectives:**
+- Successfully implement interrupt() with at least one pause/resume cycle
+- Persist graph state using LangGraph's default local checkpointing (`.langgraph_api` folder)
+- Stream updates from LangGraph to React UI in real-time
+- Support both approval and edit flows with proper state management
+
+**Functional Objectives (Minimum Viable):**
+- Generate quote from user input
+- Support ONE edit cycle to demonstrate interrupt/resume
+- Persist checkpoint to Supabase and restore it
+- Complete implementation within 16-20 hours of actual work (weekend)
+
+---
+
+## Functional Decomposition
+
+### Capability: Quote Input Collection
+
+**Purpose**: Gather user data required for quote generation
+
+#### Feature: Simple Input Form
+- **Description**: Basic form to collect coffee export details
+- **Inputs**: Customer name (string), coffee type (string), quantity in kg (number)
+- **Outputs**: Input object passed to LangGraph workflow
+- **Behavior**: Simple required field check, start workflow with SDK client
+
+---
+
+### Capability: Quote Generation Logic
+
+**Purpose**: Calculate pricing (super simple, learning focus is on graph patterns)
+
+#### Feature: Simple Price Calculation
+- **Description**: Hardcoded price calculation in graph node
+- **Inputs**: Quantity in kg (number)
+- **Outputs**: Total price (quantity * $20/kg)
+- **Behavior**: One line of math, no complexity needed
+
+---
+
+### Capability: Graph Interrupt Management (CORE LEARNING GOAL)
+
+**Purpose**: Pause graph execution and capture state for human review
+
+#### Feature: Interrupt at Review Node
+- **Description**: Use LangGraph interrupt() to pause workflow
+- **Inputs**: Generated quote data
+- **Outputs**: Paused workflow, waiting for user input
+- **Behavior**: Call interrupt(), LangGraph automatically handles checkpoint using default local checkpointer (creates `.langgraph_api` folder)
+
+#### Feature: Resume from Interrupt
+- **Description**: Resume workflow with user decision
+- **Inputs**: User action (approve or edit), optional new quantity
+- **Outputs**: Workflow continues from checkpoint
+- **Behavior**: SDK client sends resume signal with user input, LangGraph restores state automatically
+
+---
+
+### Capability: State Persistence (CORE LEARNING GOAL)
+
+**Purpose**: Store graph checkpoints using LangGraph's default local checkpointing
+
+#### Feature: Default Local Checkpointing
+- **Description**: Use LangGraph's automatic local checkpointing (no configuration needed)
+- **Inputs**: None - LangGraph handles this automatically
+- **Outputs**: Local `.langgraph_api` folder with checkpoint files
+- **Behavior**: When no checkpointer is provided to compile(), LangGraph automatically creates local storage (`.langgraph_api` folder) for checkpoint persistence. This is simpler and sufficient for learning.
+
+#### Feature: Final Quote Storage (Optional)
+- **Description**: Save approved quote to separate table for display
+- **Inputs**: Approved quote data
+- **Outputs**: Quote record in database
+- **Behavior**: Simple INSERT when workflow reaches "approved" state
+- **Note**: Only if time permits, not critical for learning
+
+---
+
+### Capability: UI State Streaming (CORE LEARNING GOAL)
+
+**Purpose**: React receives real-time updates from LangGraph
+
+#### Feature: useStream Hook Integration
+- **Description**: Use LangGraph SDK's useStream() to listen for events
+- **Inputs**: Thread ID from workflow start
+- **Outputs**: Stream of events (node updates, interrupt signals)
+- **Behavior**: Hook automatically manages connection, provides events array
+
+#### Feature: Simple Quote Display
+- **Description**: Show quote when interrupt event received
+- **Inputs**: Interrupt event with quote data
+- **Outputs**: Displayed quote with Approve/Edit buttons
+- **Behavior**: Render quote details, two buttons for user decision
+
+---
+
+### Capability: User Decision Handling
+
+**Purpose**: Send user decision back to LangGraph to resume workflow
+
+#### Feature: Approve Button
+- **Description**: Resume workflow with approval
+- **Inputs**: Approve button click, thread ID
+- **Outputs**: Workflow continues to "approved" end state
+- **Behavior**: Call SDK client.resume(threadId, { action: "approve" })
+
+#### Feature: Edit Button (ONE cycle only)
+- **Description**: Allow user to change quantity and regenerate
+- **Inputs**: Edit button click, new quantity value, thread ID
+- **Outputs**: Workflow loops back to regenerate quote
+- **Behavior**: Show simple input for new quantity, call SDK client.resume(threadId, { action: "edit", newQuantity: value })
+- **Note**: Only ONE edit cycle to keep scope minimal
+
+---
+
+## Structural Decomposition (SIMPLIFIED FOR WEEKEND)
+
+### Repository Structure (Minimal)
+
+```
+rapidquote-lite/
+├── backend/
+│   ├── workflow.py             # ALL graph logic (nodes + state + edges) - ONE file
+│   ├── requirements.txt        # langgraph dependencies (no checkpointer module needed)
+│   └── langgraph.json          # Local server config (points to workflow.py)
+├── frontend/
+│   ├── src/
+│   │   ├── App.jsx             # EVERYTHING in one component (form + review)
+│   │   └── main.jsx            # Entry point
+│   ├── index.html
+│   ├── tailwind.config.js
+│   └── package.json
+├── .env                        # Supabase URL + Key
+└── README.md
+```
+
+**Total files: ~12 files**
+
+**Philosophy**:
+- Keep it dead simple. Everything inline.
+- Python backend (LangGraph's native language)
+- Local development only (`langgraph dev` + `npm run dev`)
+- Focus 100% on learning: interrupt, state persistence, streaming
+
+---
+
+## Module Definitions (3 core files!)
+
+### backend/workflow.py
+- **Contains**: All graph nodes, state schema, graph construction (100-150 lines max)
+- **Nodes**:
+  - `generate_quote` - Calculate price (quantity * 20)
+  - `review_quote` - Call interrupt(), wait for user
+  - `handle_decision` - Route to approve/edit based on user action
+  - `regenerate_quote` - Recalculate with new quantity
+  - `finalize_quote` - End state (approved)
+- **Exports**: `graph` (compiled StateGraph without explicit checkpointer - uses default local storage)
+
+### backend/langgraph.json
+- **Contains**: Configuration for local LangGraph server
+- **Points to**: `workflow:graph` (the compiled graph)
+- **Purpose**: Tells `langgraph dev` what to run
+
+### frontend/src/App.jsx
+- **Contains**: ENTIRE frontend (~200 lines max)
+  - QuoteForm (3 inputs: name, coffee type, quantity)
+  - QuoteReview (shows quote, approve/edit buttons)
+  - LangGraph SDK useStream hook
+  - All state management
+- **No separate components** - one file keeps it simple
+
+---
+
+## Dependency Chain
+
+### Foundation Layer (Phase 0)
+**No dependencies - infrastructure setup**
+
+- **db/client**: Provides Supabase client instance for all database operations
+- **utils/validation**: Provides input validation utilities used across modules
+- **utils/pricing**: Provides price calculation logic (pure function, no dependencies)
+
+### Data Layer (Phase 1)
+**Depends on: Foundation Layer**
+
+- **db/threads**: Depends on [db/client]
+  - Uses Supabase client to manage thread records
+- **db/quotes**: Depends on [db/client]
+  - Uses Supabase client for quote CRUD operations
+- **LangGraph default checkpointer**: No module needed
+  - LangGraph automatically creates local storage (`.langgraph_api` folder) when no explicit checkpointer is provided
+
+### Core Logic Layer (Phase 2)
+**Depends on: Foundation + Data Layers**
+
+- **graph/state**: Depends on [utils/validation]
+  - Uses validation utilities for state schema constraints
+- **graph/nodes**: Depends on [utils/pricing, utils/validation, db/quotes]
+  - generate_quote uses pricing calculation
+  - finalize_quote uses db/quotes to persist
+  - Input validation in collect_input node
+- **graph/workflow**: Depends on [graph/nodes, graph/state]
+  - Assembles nodes into StateGraph
+  - Compiles without explicit checkpointer (uses LangGraph's default local storage)
+
+### API Layer (Phase 3)
+**Depends on: Core Logic + Data Layers**
+
+- **api/routes**: Depends on [graph/workflow, db/quotes, db/threads, utils/validation]
+  - Configures LangGraph Server routes
+  - Registers graph workflow with server
+- **api/server**: Depends on [api/routes, graph/workflow]
+  - Initializes LangGraph Server
+  - Server provides built-in streaming, thread management, and checkpoint APIs
+
+### Frontend Foundation (Phase 4)
+**Depends on: API Layer (backend must be running)**
+
+- **langgraph/client** (frontend): Depends on [api/server running]
+  - Configures LangGraph SDK client pointing to local server
+  - Uses `@langchain/langgraph-sdk` package
+- **hooks/useQuotes**: Depends on [langgraph/client]
+  - Fetches quote data from LangGraph Server
+  - Note: `useStream()` hook is provided by LangGraph SDK, not custom implementation
+
+### Frontend Components (Phase 5)
+**Depends on: Frontend Foundation**
+
+- **components/QuoteForm**: Depends on [langgraph/client, utils/validation]
+  - Uses LangGraph SDK client to start workflows
+  - Client-side validation before submission
+- **components/QuoteReview**: Depends on [langgraph/client, LangGraph SDK useStream]
+  - Listens for interrupt events via LangGraph SDK's useStream hook
+  - Sends approve/edit decisions via SDK client
+- **components/QuoteList**: Depends on [hooks/useQuotes]
+  - Displays data from useQuotes hook
+- **App.jsx**: Depends on [all components, LangGraph SDK useStream, hooks/useQuotes]
+  - Orchestrates component rendering and state management
+
+---
+
+## Implementation Roadmap
+
+### Phase 0: Foundation Setup (30-45 minutes)
+**Goal**: Setup Python environment, Supabase database, and frontend scaffolding
+
+**Entry Criteria**: Empty repository, Supabase account created, conda installed, Node.js installed
+
+**Tasks**:
+- [ ] Create conda environment (depends on: none)
+  - Acceptance criteria: Environment `interrupt_ui_integration` created and activated
+  - How to verify: `conda activate interrupt_ui_integration` works
+  - Command: `conda create -n interrupt_ui_integration python=3.11 -y`
+
+- [ ] Install Python backend dependencies (depends on: conda environment)
+  - Acceptance criteria: langgraph, supabase, python-dotenv installed
+  - How to verify: `python -c "import langgraph"` runs without error
+  - Command: `pip install langgraph langgraph-cli supabase python-dotenv`
+
+- [ ] Setup Supabase database (depends on: none)
+  - Acceptance criteria: Free Supabase project created, connection string obtained
+  - How to verify: Can connect to database via Supabase dashboard
+
+- [ ] Create checkpoints table in Supabase (depends on: Supabase project)
+  - Acceptance criteria: Checkpoints table exists for LangGraph state persistence
+  - How to verify: Table visible in Supabase dashboard SQL editor
+  - SQL: Run LangGraph checkpoint schema (from docs)
+
+- [ ] Initialize React frontend project (depends on: none)
+  - Acceptance criteria: Vite + React + TailwindCSS configured
+  - How to verify: `npm run dev` starts development server
+  - Command: `npm create vite@latest frontend -- --template react`
+
+- [ ] Install frontend dependencies (depends on: frontend project created)
+  - Acceptance criteria: @langchain/langgraph-sdk, tailwindcss installed
+  - How to verify: `npm install` completes successfully
+
+**Exit Criteria**:
+- Conda environment `interrupt_ui_integration` active and working
+- LangGraph creates `.langgraph_api` folder automatically for local checkpoint storage
+- Frontend dev server shows blank Vite page
+- Python can import langgraph
+
+**Delivers**: Development environment ready for building the graph
+
+---
+
+### Phase 1: Supabase Checkpointer (1-2 hours)
+**Goal**: Setup Supabase checkpointer for LangGraph
+
+**Entry Criteria**: Phase 0 complete, Supabase database accessible
+
+**Tasks**:
+- [ ] Create checkpointer.py (depends on: [Supabase connection string])
+  - Acceptance criteria: File creates PostgresSaver instance connected to Supabase
+  - How to verify: Run `python checkpointer.py`, no errors, prints "Checkpointer ready"
+  - Code: ~15 lines total
+
+**Exit Criteria**:
+- checkpointer.py exists and runs without error
+- Checkpointer instance can connect to Supabase
+
+**Delivers**: Checkpointer ready to attach to graph
+
+---
+
+### Phase 2: LangGraph Workflow (3-4 hours)
+**Goal**: Build complete graph with interrupt/resume in ONE file
+
+**Entry Criteria**: Phase 1 complete, checkpointer available
+
+**Tasks**:
+- [ ] Create workflow.py with all nodes inline (no checkpointer dependency needed)
+  - Acceptance criteria: Single file with state schema + 5 nodes + graph construction
+  - Nodes to implement:
+    - `generate_quote`: price = quantity * 20
+    - `review_quote`: call interrupt() and wait
+    - `handle_decision`: route to approve/edit based on user input
+    - `regenerate_quote`: recalculate with new quantity
+    - `finalize_quote`: end state
+  - How to verify: Run `python workflow.py`, graph compiles without error
+  - Code: ~100-150 lines total in ONE file
+
+**Exit Criteria**:
+- workflow.py exists with all 5 nodes
+- Graph compiles successfully
+- Graph compiles without explicit checkpointer (uses default local storage)
+
+**Delivers**: Complete LangGraph workflow ready to run
+
+---
+
+### Phase 3: LangGraph Server Setup (30 minutes)
+**Goal**: Run local server with langgraph.json
+
+**Entry Criteria**: Phase 2 complete, workflow.py ready
+
+**Tasks**:
+- [ ] Create langgraph.json config file (depends on: [workflow.py])
+  - Acceptance criteria: JSON file points to workflow:graph
+  - How to verify: File exists with correct structure
+  - Code: ~10 lines of JSON
+
+- [ ] Start LangGraph dev server (depends on: [langgraph.json])
+  - Acceptance criteria: Server runs on localhost:8000
+  - How to verify: Run `langgraph dev`, open http://localhost:8000, see LangGraph UI
+  - Command: `cd backend && langgraph dev`
+
+**Exit Criteria**:
+- Server running on localhost:8000
+- Can see workflow in LangGraph Studio UI
+- Built-in endpoints responding (/threads, /runs, /stream)
+
+**Delivers**: Backend server ready for frontend connection
+
+---
+
+### Phase 4: Frontend - Single App Component (3-4 hours)
+**Goal**: Build entire UI in App.jsx using LangGraph SDK
+
+**Entry Criteria**: Phase 3 complete, LangGraph Server running on localhost:8000
+
+**Tasks**:
+- [ ] Create App.jsx with EVERYTHING inline (depends on: [LangGraph Server])
+  - Acceptance criteria: Single component with form, review UI, and SDK integration
+  - What to build:
+    - Import useStream from @langchain/langgraph-sdk
+    - Form with 3 inputs (name, coffee type, quantity)
+    - Button to start workflow
+    - Display quote when interrupt received
+    - Approve/Edit buttons that call client.resume()
+  - How to verify: `npm run dev`, open localhost:5173, see form
+  - Code: ~200-250 lines in ONE component
+
+**Exit Criteria**:
+- App.jsx contains entire frontend
+- Form visible in browser
+- Can import and use LangGraph SDK
+
+**Delivers**: Complete frontend ready to connect to backend
+
+---
+
+### Phase 5: Integration & Testing (2-3 hours)
+**Goal**: Connect frontend to backend and test the three learning objectives
+
+**Entry Criteria**: Phase 4 complete, both servers running
+
+**Tasks**:
+- [ ] Connect App.jsx to LangGraph Server (depends on: [App.jsx, backend running])
+  - Acceptance criteria: Frontend can start workflow and receive events
+  - How to verify: Click form submit, see workflow start in LangGraph Studio
+  - Debug: Check browser console for SDK connection
+
+- [ ] Test interrupt/resume flow (depends on: [connection working])
+  - Acceptance criteria: Workflow pauses at interrupt, UI shows quote, resume works
+  - How to verify: Fill form → submit → see quote → click approve → workflow completes
+  - **THIS IS LEARNING GOAL #1**
+
+- [ ] Verify checkpoint persistence (depends on: [interrupt working])
+  - Acceptance criteria: Can see checkpoint in Supabase database
+  - How to verify: Check `.langgraph_api` folder exists with checkpoint files after interrupt
+  - **THIS IS LEARNING GOAL #2**
+
+- [ ] Test streaming events (depends on: [connection working])
+  - Acceptance criteria: useStream receives real-time updates from workflow
+  - How to verify: Add console.log in useStream, see events as nodes execute
+  - **THIS IS LEARNING GOAL #3**
+
+- [ ] Test edit flow (depends on: [all above working])
+  - Acceptance criteria: Can click edit, change quantity, regenerate quote
+  - How to verify: Click edit button → change number → submit → see new price
+
+**Exit Criteria**:
+- ✅ Interrupt/resume works
+- ✅ Checkpoints persist to Supabase
+- ✅ Streaming delivers real-time events
+- ✅ Edit flow works (one cycle)
+
+**Delivers**: Fully functional learning project demonstrating all three patterns!
+
+---
+
+### Phase 6: Polish (Optional, 1-2 hours if time permits)
+**Goal**: Make it look decent with minimal TailwindCSS
+
+**Entry Criteria**: Phase 5 complete, all three learning goals achieved
+
+**Tasks**:
+- [ ] Add basic Tailwind styling (depends on: [working application])
+  - Acceptance criteria: Form looks clean, buttons styled, quote display readable
+  - How to verify: Visual check - does it look better than default HTML?
+  - **OPTIONAL** - Only if time permits, not critical for learning
+
+- [ ] Add simple loading states (depends on: [working application])
+  - Acceptance criteria: Show "Generating..." text while workflow running
+  - How to verify: See feedback between form submit and quote display
+  - **OPTIONAL**
+
+**Exit Criteria**:
+- UI looks presentable enough to demo
+- Or skip this entirely if time is short - function over form!
+
+**Delivers**: Polished (enough) weekend learning project
+
+---
+
+## Weekend Timeline Summary
+
+**Total time: 12-18 hours of focused work**
+
+- Phase 0: Setup (30-45 min)
+- Phase 1: Automatic Checkpointing (0 hours - no setup needed)
+- Phase 2: Workflow (3-4 hours)
+- Phase 3: Server (30 min)
+- Phase 4: Frontend (3-4 hours)
+- Phase 5: Integration (2-3 hours)
+- Phase 6: Polish (0-2 hours, optional)
+
+**Saturday**: Phases 0-3 (backend complete)
+**Sunday**: Phases 4-6 (frontend + integration)
+
+---
+
+## Test Strategy
+
+**Note**: This is a **learning project**, not a production application. Focus on manual testing and experimentation over automated test coverage.
+
+### Testing Approach
+
+**Manual testing priorities**:
+1. **Core workflow**: Input → Generate → Interrupt → Approve → Persist
+2. **Edit flow**: Multiple edit cycles before approval
+3. **State persistence**: Checkpoint save/restore works correctly
+4. **Streaming**: UI updates in real-time
+
+**Optional unit tests** (if time permits):
+- Validation utilities (quick to test, helps catch bugs early)
+- Price calculation logic (pure function, easy to verify)
+- Graph node functions (test in isolation with mock state)
+
+**What to skip**:
+- Comprehensive test coverage (not needed for learning)
+- Integration test suites (manual testing is faster)
+- E2E automation (overkill for weekend project)
+- Edge case testing (focus on happy path)
+
+### Debugging Strategy
+
+**When things break**:
+1. Check LangGraph Server logs for workflow errors
+2. Verify `.langgraph_api` folder exists with checkpoint files, and Supabase for quote persistence
+3. Use browser DevTools to monitor streaming events
+4. Add console.log() liberally to understand flow
+
+**Learning checkpoints**:
+- Can you trigger an interrupt and see it pause?
+- Can you resume from a checkpoint?
+- Does the UI receive streaming events?
+- Are quotes persisting to Supabase?
+
+If all four work, you've achieved the learning objectives!
+
+---
+
+## Architecture
+
+### System Components
+
+```
+┌──────────────────────────────────────────────────┐
+│              React Frontend                      │
+│  ┌─────────────┐  ┌───────────────────────┐     │
+│  │ Components  │  │   LangGraph SDK       │     │
+│  │ (UI Layer)  │◄─┤   (useStream hook,    │     │
+│  └─────────────┘  │    client)            │     │
+│                   └──────────┬────────────┘     │
+└──────────────────────────────┼──────────────────┘
+                               │ LangGraph SDK Protocol
+                               ▼
+┌──────────────────────────────────────────────────┐
+│            LangGraph Server                      │
+│  ┌────────────────────────────────────────────┐  │
+│  │  Built-in API Endpoints:                   │  │
+│  │  - /threads (create, manage)               │  │
+│  │  - /runs (start workflows)                 │  │
+│  │  - /stream (SSE streaming)                 │  │
+│  │  - /checkpoints (state management)         │  │
+│  └────────────────────────────────────────────┘  │
+│  ┌─────────────────────────────┐                 │
+│  │    LangGraph Workflow       │                 │
+│  │  ┌─────────────────────┐    │                 │
+│  │  │  Nodes (Business    │    │                 │
+│  │  │  Logic)             │    │                 │
+│  │  └─────────────────────┘    │                 │
+│  │  ┌─────────────────────┐    │                 │
+│  │  │  (Default Local)     │    │                 │
+│  │  │  (Supabase-backed)  │    │                 │
+│  │  └─────────────────────┘    │                 │
+│  └──────────────┬───────────────┘                 │
+└─────────────────┼────────────────────────────────┘
+                  │
+                  ▼
+┌──────────────────────────────────────────────────┐
+│           Supabase (Postgres)                    │
+│  ┌──────────┐ ┌──────────┐ ┌────────────┐       │
+│  │ threads  │ │  quotes  │ │checkpoints │       │
+│  └──────────┘ └──────────┘ └────────────┘       │
+└──────────────────────────────────────────────────┘
+```
+
+### Data Models
+
+**threads table**:
+```sql
+CREATE TABLE threads (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_session TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+```
+
+**quotes table**:
+```sql
+CREATE TABLE quotes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  thread_id UUID REFERENCES threads(id) ON DELETE CASCADE,
+  customer_name TEXT NOT NULL,
+  coffee_type TEXT NOT NULL,
+  quantity_kg NUMERIC(10,2) NOT NULL CHECK (quantity_kg > 0),
+  price_total NUMERIC(10,2),
+  status TEXT DEFAULT 'draft' CHECK (status IN ('draft', 'edited', 'approved')),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_quotes_thread ON quotes(thread_id);
+CREATE INDEX idx_quotes_status ON quotes(status);
+```
+
+**Local Checkpoint Storage (Auto-created by LangGraph)**:
+```
+-- NOTE: No database table needed for checkpoints!
+-- LangGraph automatically creates .langgraph_api folder locally
+-- when no explicit checkpointer is provided to compile()
+-- This folder contains pickle files with checkpoint data
+-- Supabase is ONLY used for threads and quotes tables
+```
+
+### Technology Stack
+
+**Backend (ALL LOCAL)**:
+- Python (3.10+) - LangGraph is Python-based
+- LangGraph - State machine orchestration
+- LangGraph CLI - Run server locally (`langgraph dev`)
+- @supabase/supabase-py - Database client (Python)
+
+**Frontend (ALL LOCAL)**:
+- React (v18) - UI framework
+- Vite - Build tool (`npm run dev`)
+- TailwindCSS - Styling
+- @langchain/langgraph-sdk - Official LangGraph SDK for React integration
+
+**Database (CLOUD, free tier)**:
+- Supabase (Postgres 15) - Free hosted database (easier than local Postgres)
+
+**Deployment Strategy: Everything Local**
+- **Backend**: LangGraph Server runs on `localhost:8000` via `langgraph dev`
+- **Frontend**: Vite dev server runs on `localhost:5173` via `npm run dev`
+- **Database**: Supabase cloud (free tier) - only thing not local (easier than setting up Postgres)
+- **langgraph.json**: YES, needed to configure local server
+
+**Decision: Python backend (not Node.js)**
+- **Rationale**: LangGraph is Python-first, much better docs and examples in Python
+- **Trade-offs**: Switching languages between frontend/backend
+- **Why it's fine**: Backend is only 3 files, Python is easier for graph logic
+
+**Decision: LangGraph SDK for React integration**
+- **Rationale**: Official SDK provides `useStream()` hook and client, handles streaming protocol details automatically
+- **Trade-offs**: Adds dependency, must follow SDK patterns
+- **Alternatives considered**: Custom SSE implementation (more error-prone), REST-only (no real-time updates)
+
+**Decision: LangGraph default local checkpointing**
+- **Rationale**: Simpler approach - no configuration needed. LangGraph automatically creates `.langgraph_api` folder for local checkpoint storage when no explicit checkpointer is provided. This matches the observed automatic behavior and is sufficient for learning.
+- **Trade-offs**: Serialization overhead, state size limits (1GB column limit)
+- **Alternatives considered**: Separate key-value store like Redis (adds complexity), file-based storage (not durable)
+
+**Decision: No authentication**
+- **Rationale**: Learning project focused on graph patterns, not security
+- **Trade-offs**: Not production-ready, all data public
+- **Alternatives considered**: Simple session tokens (adds scope), OAuth (too complex for weekend project)
+
+---
+
+## Risks
+
+### Technical Risks
+
+**Risk**: LangGraph interrupt/resume may not work as expected with default checkpointer
+- **Impact**: High - Core learning objective fails
+- **Likelihood**: Low - Default checkpointer is well-tested and standard
+- **Mitigation**: Test interrupt/resume early, verify `.langgraph_api` folder creation
+- **Fallback**: If needed, can add explicit checkpointer configuration later
+
+**Risk**: SSE connection stability issues during development
+- **Impact**: Medium - Poor UX, but workflow still functional via polling
+- **Likelihood**: Medium - Browser/network variability
+- **Mitigation**: Implement reconnection logic, fallback to polling if stream fails
+- **Fallback**: Use HTTP polling for status updates instead of streaming
+
+**Risk**: React state management complexity with async graph events
+- **Impact**: Medium - UI bugs, race conditions
+- **Likelihood**: High - Async coordination is inherently complex
+- **Mitigation**: Use useEffect cleanup, debounce rapid events, add loading states
+- **Fallback**: Simplify to synchronous flow without streaming
+
+### Dependency Risks
+
+**Risk**: Supabase free tier rate limits hit during testing
+- **Impact**: Medium - Development blocked temporarily
+- **Likelihood**: Low - Small project, minimal traffic
+- **Mitigation**: Use local Supabase instance for development
+- **Fallback**: Mock database layer, test with in-memory storage
+
+**Risk**: LangGraph API changes (library still evolving)
+- **Impact**: High - Code breaks, requires refactor
+- **Likelihood**: Low - Pin dependency versions
+- **Mitigation**: Lock package versions, check changelog before updating
+- **Fallback**: Fork library at known-good version
+
+### Scope Risks
+
+**Risk**: Edit flow complexity exceeds weekend timeline
+- **Impact**: High - Cannot complete project
+- **Likelihood**: Medium - Multiple edit cycles may have edge cases
+- **Mitigation**: Implement single edit cycle first, extend if time allows
+- **Fallback**: Remove edit flow, focus on approve-only path
+
+**Risk**: TailwindCSS design takes longer than expected
+- **Impact**: Low - Functionality over form
+- **Likelihood**: Medium - Design iteration is time-consuming
+- **Mitigation**: Use pre-built component library (DaisyUI, HeadlessUI)
+- **Fallback**: Minimal styling, focus on functionality
+
+---
+
+## Appendix
+
+### References
+
+**LangGraph Documentation**:
+- Persistence: https://langchain-ai.github.io/langgraph/concepts/persistence/
+- Interrupt/resume patterns: https://langchain-ai.github.io/langgraph/concepts/human-in-the-loop/
+
+**Supabase Documentation**:
+- JavaScript client: https://supabase.com/docs/reference/javascript
+- Postgres JSONB: https://www.postgresql.org/docs/current/datatype-json.html
+
+**React Patterns**:
+- SSE with React: https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events
+
+### Glossary
+
+- **Thread**: A single execution instance of the LangGraph workflow, identified by UUID
+- **Checkpoint**: Serialized snapshot of graph state at a specific node, stored for resumption
+- **Interrupt**: LangGraph primitive that pauses execution and waits for external input
+- **SSE (Server-Sent Events)**: HTTP-based protocol for server→client streaming
+- **State**: The data object passed between graph nodes, containing all workflow context
+- **Node**: A function in the LangGraph workflow that transforms state
+- **Edge**: Connection between nodes defining execution flow
+
+### Open Questions
+
+1. **Coffee type pricing**: Should different coffee types have different base prices, or use single formula?
+   - Initial approach: Single price (20 USD/kg) to minimize complexity
+   - Can extend with lookup table if time permits
+
+2. **Session management**: How to identify user sessions without authentication?
+   - Initial approach: Client-generated UUID stored in localStorage
+   - Good enough for learning project
+
+3. **Checkpoint cleanup**: Should old checkpoints be deleted after workflow completion?
+   - Initial approach: Keep all checkpoints for debugging
+   - Can add cleanup job later if storage becomes issue
+
+4. **Edit validation**: Should edits be restricted (e.g., can't reduce quantity below threshold)?
+   - Initial approach: Allow any valid input, no business rules
+   - Focus on technical patterns, not domain logic
+
+---
+
+## Success Criteria Summary (EDUCATION FOCUSED)
+
+**This is a LEARNING PROJECT. Success = understanding the three core patterns:**
+
+### ✅ You've succeeded when you can answer YES to these:
+
+1. **Do you understand interrupt/resume?**
+   - Can you explain what `interrupt()` does in your code?
+   - Can you see the workflow pause and resume from checkpoint?
+   - Could you add interrupt() to a different project?
+
+2. **Do you understand state persistence?**
+   - Can you see checkpoints in Supabase dashboard?
+   - Do you understand what data is being serialized?
+   - Could you swap Supabase for Redis if needed?
+
+3. **Do you understand React streaming integration?**
+   - Can you explain how `useStream()` receives events?
+   - Do you see events in browser console as nodes execute?
+   - Could you build a different UI with this pattern?
+
+### Minimum Viable Learning:
+- ONE complete flow: Input → Interrupt → Approve → Done
+- Can see checkpoint in database
+- Can see streaming events in console
+
+### Nice to Have (if time permits):
+- Edit flow working (one cycle)
+- Basic styling with Tailwind
+- Loading states
+
+### Explicitly NOT Required:
+- Production-ready code
+- Error handling for all edge cases
+- Multiple edit cycles
+- Quote history display
+- Mobile responsiveness
+- Tests (manual testing is fine!)
+
+**If you understand the three patterns, the project is a success. Everything else is bonus.**
+
+
+---
+
+## FINAL SUMMARY: Weekend Learning Project
+
+### Core Philosophy
+- **Education over Production**: Learn patterns, not build products
+- **Self-Deployed**: Everything runs locally (backend: localhost:8000, frontend: localhost:5173)
+- **Weekend Achievable**: 12-18 hours total, split over Saturday/Sunday
+- **Minimal Files**: ~11 files total, 2 core files (workflow.py, App.jsx) - no checkpointer module needed
+
+### The Three Learning Goals
+1. **Interrupt/Resume**: Use `interrupt()` to pause workflow, resume from UI
+2. **State Persistence**: Checkpoints stored locally in `.langgraph_api` folder (auto-created by LangGraph)
+3. **Streaming Integration**: React receives real-time events via `useStream()`
+
+### What You Build
+- **Backend**: Python LangGraph workflow (5 nodes, 150 lines)
+- **Server**: Local LangGraph dev server via `langgraph dev`
+- **Frontend**: Single React component (200 lines)
+- **Database**: Supabase cloud (free tier, threads + quotes tables only)
+- **Checkpoints**: Local storage in `.langgraph_api` folder (auto-created by LangGraph)
+
+### Environment
+- **Conda**: `interrupt_ui_integration`
+- **Python**: 3.11
+- **Node**: Latest LTS
+- **Commands**:
+  - Backend: `conda activate interrupt_ui_integration && langgraph dev`
+  - Frontend: `npm run dev`
+
+### Success = Can You Explain It?
+If you can explain to someone how interrupt(), default local checkpointing (`.langgraph_api`), and useStream() work together, you WIN. The code quality, styling, and features are secondary to understanding the patterns.
+
+**Now go build it and learn!**
