@@ -243,56 +243,55 @@ CREATE TABLE public.quotes (
 
 ---
 
-## **14. LangGraph Flow (Pseudo-Code)**
+## **14. LangGraph Flow (Implementation Overview)**
 
-```python
-from langgraph.graph import StateGraph, interrupt
+### **Graph Structure**
+The workflow consists of 9 nodes implementing an interrupt-resume pattern with human-in-the-loop approval:
 
-def collect_input(state):
-    # receives user coffee details
-    return state
-
-def generate_quote(state):
-    # simple price logic
-    state["price_total"] = state["quantity_kg"] * 20.0
-    return state
-
-def review_quote(state):
-    # pause and request user feedback
-    user_action = interrupt("review_quote", state)
-    return {"user_action": user_action}
-
-def finalize_quote(state):
-    # save approved quote
-    save_to_supabase(state, status="approved")
-    return state
-
-def regenerate_quote(state):
-    # handle edited quote input
-    new_input = state["edited_fields"]
-    state.update(new_input)
-    state["price_total"] = state["quantity_kg"] * 20.0
-    return state
-
-graph = StateGraph()
-graph.add_node("collect_input", collect_input)
-graph.add_node("generate_quote", generate_quote)
-graph.add_node("review_quote", review_quote)
-graph.add_node("finalize_quote", finalize_quote)
-graph.add_node("regenerate_quote", regenerate_quote)
-
-graph.add_edge("collect_input", "generate_quote")
-graph.add_edge("generate_quote", "review_quote")
-
-# approval or edit branch
-graph.add_conditional_edges("review_quote", {
-    "approve": "finalize_quote",
-    "edit": "regenerate_quote"
-})
-
-graph.add_edge("regenerate_quote", "review_quote")
-graph.add_edge("finalize_quote", "end")
 ```
+welcome_node
+    ↓
+prepare_input_instruction
+    ↓
+collect_input (INTERRUPT #1)
+    ↓
+generate_quote
+    ↓
+format_quote_for_customer
+    ↓
+prepare_approval_request
+    ↓
+review_quote (INTERRUPT #2)
+    ↓
+route_decision
+    ├─[approve]→ finalize_quote → END
+    └─[edit]→ prepare_input_instruction (loop back)
+```
+
+### **Key Architecture Decisions**
+
+1. **Interrupt Pattern**: Nodes split into preparation + interrupt pairs
+   - Preparation nodes set instruction messages in state
+   - Interrupt nodes pause execution for user input
+   - Ensures frontend receives messages when interrupt event fires
+
+2. **Three-Model Approach**: 
+   - `QuoteInput` (Pydantic) - For LLM extraction (only user-provided fields)
+   - `QuoteState` (Pydantic) - Full state for type-safe node access
+   - `QuoteStateTypedDict` (TypedDict) - Required for StateGraph initialization
+
+3. **Structured Data Extraction**: Uses `trustcall` library for robust natural language → structured data conversion with support for partial updates
+
+4. **Message Handling**: Hardcoded formatting for welcome/quote messages (no unnecessary LLM calls)
+
+### **Technical Details**
+
+- **File**: `backend/workflow.py` (334 lines)
+- **Imports**: `langgraph.types.interrupt`, `typing_extensions.TypedDict`
+- **State Schema**: TypedDict with NotRequired fields for optional values
+- **Checkpointing**: Uses LangGraph's default local storage (`.langgraph_api` folder)
+- **Server**: Configured via `backend/langgraph.json` + `backend/requirements.txt`
+- **Port**: localhost:2024 (default LangGraph dev server port)
 
 ---
 
