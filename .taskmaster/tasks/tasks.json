@@ -125,94 +125,108 @@
       {
         "id": 7,
         "title": "Build Integrated React Application Component",
-        "description": "Create single App.jsx component handling entire user interface and LangGraph integration",
-        "details": "Implement complete UI in src/App.jsx (~200-250 lines): QuoteForm (customer name, coffee type, quantity inputs), useStream hook for real-time events, QuoteReview display with approve/edit buttons, and LangGraph SDK client integration. Handle workflow start, interrupt events, and resume operations. Include loading states and error handling.",
-        "testStrategy": "Test form submission starts workflow, interrupt events display quote properly, approve/edit buttons send correct resume signals to backend",
-        "priority": "high",
+        "description": "Create single App.jsx component handling entire user interface and LangGraph integration using conversational chat interface",
+        "status": "pending",
         "dependencies": [
           6,
           5
         ],
-        "status": "pending",
-        "subtasks": []
-      },
-      {
-        "id": 8,
-        "title": "Implement Quote Form and Workflow Initiation",
-        "description": "Build input form component that collects quote data and starts LangGraph workflow",
-        "details": "Within App.jsx, create form with three required fields: customer_name (text), coffee_type (select/text), quantity_kg (number). Add form validation and submission handler that uses LangGraph SDK client to start new workflow thread. Include loading state while workflow initializes and proper error handling for invalid inputs.",
-        "testStrategy": "Test form validation prevents empty submissions, successful submission creates new thread in LangGraph server, loading states appear correctly",
         "priority": "high",
-        "dependencies": [
-          7
-        ],
-        "status": "pending",
-        "subtasks": []
-      },
-      {
-        "id": 9,
-        "title": "Implement Quote Review and Decision Interface",
-        "description": "Build quote display and approval/edit interface that responds to LangGraph interrupts",
-        "details": "Create quote review card that appears when useStream receives interrupt events from LangGraph. Display generated quote details (customer info, coffee type, quantity, total price). Add 'Approve' button that calls client.resume() with approve action, and 'Edit' button that shows inline form for quantity modification and calls resume with edit action and new data.",
-        "testStrategy": "Test quote appears when workflow hits interrupt, approve button continues workflow to completion, edit button allows quantity change and regenerates quote",
-        "priority": "high",
-        "dependencies": [
-          8
-        ],
-        "status": "pending",
-        "subtasks": []
-      },
-      {
-        "id": 10,
-        "title": "Integrate Real-time Streaming Between Frontend and Backend",
-        "description": "Connect React useStream hook to LangGraph server for real-time workflow updates",
-        "details": "Configure LangGraph SDK useStream hook to listen for events from backend workflow. Handle different event types: node updates, interrupt signals, completion events. Update UI state based on streaming events and provide feedback to user about workflow progress. Include connection error handling and reconnection logic.",
-        "testStrategy": "Verify streaming events appear in browser console, UI updates in real-time as workflow progresses, interrupt events trigger quote review display",
-        "priority": "high",
-        "dependencies": [
-          9
-        ],
-        "status": "pending",
-        "subtasks": []
+        "details": "Implement conversational chat UI in src/App.jsx (~250-300 lines): ChatContainer with message history, ChatMessage components for user/agent messages, ChatInput for user responses, and LangGraph SDK client integration with useStream hook. Handle workflow start with conversation initiation, display real-time streaming messages from backend, show instruction messages from state (input_instruction_message, approval_request_message), and handle interrupt events by allowing user to type responses. Include modern chat UI patterns: message bubbles, timestamps, typing indicators, and inline action buttons for approve/edit within chat messages. Integrate with existing workflow.py backend that already provides conversational message preparation nodes.",
+        "testStrategy": "Test chat interface starts workflow conversation, user messages trigger appropriate workflow nodes, interrupt events display instruction messages properly, user responses resume workflow correctly, approve/edit actions work within chat context",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Create ChatMessage component for message bubbles",
+            "description": "Build reusable ChatMessage component that renders user and agent messages with different styling",
+            "dependencies": [],
+            "details": "Create ChatMessage component in App.jsx that handles both user and agent message types. User messages should appear right-aligned with blue/gray styling, agent messages left-aligned with white/gray styling. Include timestamp display, message content rendering, and optional action buttons for special message types (like approval requests). Support markdown-style formatting for quote displays.",
+            "status": "pending",
+            "testStrategy": "Verify messages render with correct styling and alignment based on sender type"
+          },
+          {
+            "id": 2,
+            "title": "Implement ChatContainer with message history state",
+            "description": "Build main chat container component that manages conversation state and message history",
+            "dependencies": [
+              1
+            ],
+            "details": "Create ChatContainer component that maintains array of chat messages in React state. Messages should include: id, content, sender ('user' or 'agent'), timestamp, and optional metadata. Implement auto-scroll to bottom on new messages, loading states during agent responses, and proper message ordering. Container should handle displaying instruction messages from LangGraph state as agent messages.",
+            "status": "pending",
+            "testStrategy": "Test message history persists correctly, auto-scroll works, loading states appear during agent processing"
+          },
+          {
+            "id": 3,
+            "title": "Build ChatInput component for user responses",
+            "description": "Create chat input component that allows users to type and send messages to the workflow",
+            "dependencies": [],
+            "details": "Implement ChatInput component with textarea for multi-line support, send button, and keyboard shortcuts (Enter to send, Shift+Enter for new line). Handle input validation, disabled state during agent processing, and proper focus management. Style should match modern chat interfaces with rounded input field and prominent send button.",
+            "status": "pending",
+            "testStrategy": "Verify input accepts user text, sends messages on Enter, handles disabled state correctly"
+          },
+          {
+            "id": 4,
+            "title": "Integrate LangGraph SDK useStream hook for real-time updates",
+            "description": "Set up useStream hook to connect chat interface with LangGraph workflow events",
+            "dependencies": [
+              2,
+              3
+            ],
+            "details": "Configure LangGraph SDK useStream hook to listen for workflow events from backend at localhost:2024. Handle different event types: node updates, interrupt signals, state changes. Parse events to extract message content from state fields (welcome_message, input_instruction_message, formatted_quote_message, approval_request_message). Update chat message history when new agent messages arrive. Handle connection errors and provide user feedback.",
+            "status": "pending",
+            "testStrategy": "Verify streaming events update chat interface, interrupt events trigger correct UI states, connection errors handled gracefully"
+          },
+          {
+            "id": 5,
+            "title": "Implement conversation flow and interrupt handling",
+            "description": "Handle workflow interrupts by showing appropriate chat prompts and collecting user responses",
+            "dependencies": [
+              4
+            ],
+            "details": "When workflow interrupts at 'collect_input' or 'review_quote' nodes, extract instruction messages from state and display as agent messages. For collect_input interrupts, show input_instruction_message and allow free-form user response. For review_quote interrupts, show approval_request_message with both free-form input option and quick action buttons (Approve/Edit). Handle resuming workflow with user input via stream.resume() method.",
+            "status": "pending",
+            "testStrategy": "Test workflow pauses at correct interrupt points, instruction messages display in chat, user responses properly resume workflow execution"
+          },
+          {
+            "id": 6,
+            "title": "Style chat interface with modern UI patterns",
+            "description": "Apply professional chat styling using TailwindCSS with message bubbles, animations, and responsive design",
+            "dependencies": [
+              1,
+              2,
+              3
+            ],
+            "details": "Style ChatMessage components with proper bubble design: rounded corners, different colors for user/agent messages, proper spacing and padding. Add subtle animations for message appearance, typing indicators during agent responses, and smooth scroll behavior. Ensure responsive design works on mobile with appropriate text sizes and touch-friendly input areas. Use earthy color scheme as specified in PRD (sand, beige, brown, olive tones).",
+            "status": "pending",
+            "testStrategy": "Verify chat interface looks professional, animations work smoothly, responsive design functions on different screen sizes"
+          }
+        ]
       },
       {
         "id": 11,
-        "title": "Test Complete Interrupt and Resume Flow",
-        "description": "Validate end-to-end workflow including interrupt, checkpoint persistence, and resume functionality using LangGraph's default local checkpointing mechanism",
+        "title": "Test End-to-End Chat-Based Interrupt and Resume Flow",
+        "description": "Validate full chat interaction workflow including interrupt, checkpoint persistence, and resume using LangGraph's local checkpointing",
         "status": "pending",
         "dependencies": [
-          10
+          "7"
         ],
         "priority": "high",
-        "details": "Perform comprehensive testing of the core learning objectives: 1) Submit quote form and verify workflow pauses at interrupt, 2) Verify .langgraph_api folder is created locally with checkpoint files (LangGraph's default local storage), 3) Test approve flow completes workflow successfully, 4) Test edit flow modifies data and loops back to review, 5) Verify final quotes are persisted with correct status in Supabase threads and quotes tables. Document any issues found. Focus on local checkpoint persistence rather than database checkpoints.",
-        "testStrategy": "Execute complete user journey multiple times, verify .langgraph_api folder exists with checkpoint files after workflow starts, confirm both approval and edit paths work correctly, validate quote persistence in Supabase threads and quotes tables only (not checkpoints), test state persists across interrupt/resume cycles using local storage",
-        "subtasks": []
+        "details": "Conduct comprehensive testing of chat-based workflow: 1) Initiate quote conversation and verify workflow pauses at interrupt with quote message, 2) Confirm .langgraph_api folder is created locally with checkpoint files, 3) Test approve action completes workflow successfully via chat, 4) Test edit action modifies quote data inline and loops back to review in chat, 5) Verify final quotes persist with correct status in Supabase threads and quotes tables. Focus on local checkpoint persistence rather than database checkpoints.",
+        "testStrategy": "Execute multiple chat user journeys, verify .langgraph_api folder presence after workflow start, confirm approve and edit chat paths function correctly, validate quote persistence in Supabase tables, and test state persistence across interrupt/resume cycles using local storage.",
+        "subtasks": null
       },
       {
         "id": 12,
-        "title": "Add Quote History Display Feature",
-        "description": "Implement display of previously created quotes from Supabase database",
-        "details": "Add quote history section to App.jsx that fetches and displays all quotes from current session. Show quote details, status (draft/edited/approved), and timestamps. Use simple table or card layout with TailwindCSS styling. Include refresh functionality to update list after new quotes are created.",
-        "testStrategy": "Verify quotes appear after approval, different statuses display correctly, list updates when new quotes added",
+        "title": "Integrate Quote History Display within Chat Interface",
+        "description": "Implement quote history display accessible from chat interface, showing previously created quotes from Supabase",
+        "details": "Add a quote history section integrated with the chat UI, such as a sidebar or accessible chat history panel, that fetches and displays all quotes from the current session. Show quote details, statuses (draft/edited/approved), and timestamps using a clean layout styled with TailwindCSS. Include refresh functionality to update the list dynamically as new quotes are created during chat interactions.",
+        "testStrategy": "Verify that approved quotes appear in the history section, statuses display correctly, and the list updates in real-time when new quotes are added through chat.",
         "priority": "medium",
         "dependencies": [
           11
         ],
         "status": "pending",
-        "subtasks": []
-      },
-      {
-        "id": 13,
-        "title": "Apply Basic TailwindCSS Styling",
-        "description": "Add clean, minimal styling to improve user interface appearance",
-        "details": "Apply TailwindCSS classes for clean, earthy-toned design as specified in PRD. Style form inputs, buttons, quote cards, and layout with proper spacing, shadows, and responsive design. Focus on readability and professional appearance while keeping design minimal and functional.",
-        "testStrategy": "Visual review of interface, ensure responsive behavior on different screen sizes, verify color scheme matches earthy theme",
-        "priority": "low",
-        "dependencies": [
-          12
-        ],
-        "status": "pending",
-        "subtasks": []
+        "subtasks": null
       },
       {
         "id": 14,
@@ -221,11 +235,9 @@
         "details": "Create README.md with clear setup instructions, environment requirements, and usage examples. Document the three learning objectives achieved, include screenshots of key features, and provide troubleshooting guidance. Add comments to key code sections explaining LangGraph patterns used.",
         "testStrategy": "Follow documentation from fresh environment to verify setup instructions work correctly",
         "priority": "low",
-        "dependencies": [
-          13
-        ],
+        "dependencies": [],
         "status": "pending",
-        "subtasks": []
+        "subtasks": null
       }
     ],
     "metadata": {
