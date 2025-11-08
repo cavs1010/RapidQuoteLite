@@ -317,31 +317,40 @@ function App() {
 
   /**
    * processStateMessages - Helper function to extract and display messages from LangGraph state
-   * Prevents duplicate messages by tracking what's already been displayed
-   * 
+   * Prevents duplicate messages by tracking the actual message content
+   *
    * @param {Object} state - LangGraph state object
    */
   const processStateMessages = (state) => {
-    // Check for input instruction message (first interrupt - collect input)
-    if (state.input_instruction_message && !displayedMessagesRef.current.has('input_instruction_message')) {
-      addMessage(state.input_instruction_message, 'agent');
-      displayedMessagesRef.current.add('input_instruction_message');
-      setIsLoading(false);
+    // Check for input instruction message (can change content between interrupts - initial vs edit)
+    if (state.input_instruction_message) {
+      const messageContent = state.input_instruction_message;
+      if (!displayedMessagesRef.current.has(messageContent)) {
+        addMessage(messageContent, 'agent');
+        displayedMessagesRef.current.add(messageContent);
+        setIsLoading(false);
+      }
     }
-    
+
     // Check for formatted quote message (quote display)
-    if (state.formatted_quote_message && !displayedMessagesRef.current.has('formatted_quote_message')) {
-      addMessage(state.formatted_quote_message, 'agent');
-      displayedMessagesRef.current.add('formatted_quote_message');
+    if (state.formatted_quote_message) {
+      const messageContent = state.formatted_quote_message;
+      if (!displayedMessagesRef.current.has(messageContent)) {
+        addMessage(messageContent, 'agent');
+        displayedMessagesRef.current.add(messageContent);
+      }
     }
-    
+
     // Check for approval request message (second interrupt - review quote)
-    if (state.approval_request_message && !displayedMessagesRef.current.has('approval_request_message')) {
-      addMessage(state.approval_request_message, 'agent');
-      displayedMessagesRef.current.add('approval_request_message');
-      setIsLoading(false);
+    if (state.approval_request_message) {
+      const messageContent = state.approval_request_message;
+      if (!displayedMessagesRef.current.has(messageContent)) {
+        addMessage(messageContent, 'agent');
+        displayedMessagesRef.current.add(messageContent);
+        setIsLoading(false);
+      }
     }
-    
+
     // Check for final approval status
     if (state.status === 'approved' && !displayedMessagesRef.current.has('final_approval')) {
       addMessage('✅ Quote approved and finalized!', 'agent');
@@ -429,17 +438,17 @@ function App() {
         // Check for state values (contains our message fields)
         if (event.event === 'values' && event.data) {
           const state = event.data;
-          
+
           // Display welcome message (only once)
           if (state.welcome_message && !displayedMessagesRef.current.has('welcome_message')) {
             addMessage(state.welcome_message, 'agent');
             displayedMessagesRef.current.add('welcome_message');
           }
-          
+
           // Process other state messages using helper function
           processStateMessages(state);
         }
-        
+
         // Check for workflow completion
         if (event.event === 'end') {
           setIsLoading(false);
@@ -455,27 +464,27 @@ function App() {
   
   /**
    * handleUserMessage - Processes user input and resumes workflow
-   * 
+   *
    * When user sends a message at an interrupt point, this function:
    * 1. Adds user message to chat
    * 2. Resumes the LangGraph workflow with the user's input
    * 3. Processes any new state messages from the workflow
-   * 
+   *
    * Uses the Command pattern: { command: { resume: message } }
    */
   const handleUserMessage = async (message) => {
     // Add user message to chat
     addMessage(message, 'user');
-    
+
     // Validate we have necessary connection info
     if (!client || !threadId) {
       console.error('Client not initialized');
       return;
     }
-    
+
     try {
       setIsLoading(true);
-      
+
       // Resume workflow using Command pattern
       const resumedStream = client.runs.stream(
         threadId,
@@ -488,21 +497,21 @@ function App() {
           streamMode: 'values'
         }
       );
-      
+
       setStreamController(resumedStream);
-      
+
       // Process events from the resumed stream
       for await (const event of resumedStream) {
         if (event.event === 'values' && event.data) {
           // Use helper function to process state messages
           processStateMessages(event.data);
         }
-        
+
         if (event.event === 'end') {
           setIsLoading(false);
         }
       }
-      
+
     } catch (error) {
       console.error('Error resuming workflow:', error);
       setIsLoading(false);
